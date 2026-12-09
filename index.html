@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#effaf1">
+  <title>カエルチャット</title>
+  <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+  <style>
+    :root {
+      color-scheme: light;
+      --green:#238b57; --green-dark:#176b42; --mint:#e9f8ee;
+      --ink:#20352a; --muted:#718278; --line:#e2ece5;
+      --panel:#fff; --bg:#f4faf5; --shadow:0 12px 36px rgba(32,80,48,.08);
+    }
+    * { box-sizing:border-box }
+    body {
+      margin:0; min-height:100vh; padding:24px 14px;
+      font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+      color:var(--ink); background:linear-gradient(145deg,#f0faf2,#f7fbff);
+    }
+    button,input { font:inherit }
+    button { cursor:pointer }
+    .app { width:min(100%,760px); margin:0 auto }
+    header { display:flex; align-items:center; gap:13px; margin:8px 0 22px }
+    .logo {
+      width:52px;height:52px;border-radius:17px;display:grid;place-items:center;
+      background:#dff5e5;font-size:29px;box-shadow:inset 0 0 0 1px #c9ebd2;
+    }
+    h1 { margin:0;font-size:25px;letter-spacing:.02em }
+    .subtitle { color:var(--muted);font-size:13px;margin-top:3px }
+    .layout { display:grid;grid-template-columns:250px 1fr;gap:16px;align-items:start }
+    .card {
+      background:var(--panel);border:1px solid var(--line);border-radius:20px;
+      box-shadow:var(--shadow);padding:18px;
+    }
+    .side { display:grid;gap:14px }
+    h2 {font-size:15px;margin:0 0 12px}
+    label {display:block;font-size:12px;font-weight:700;color:var(--muted);margin:12px 0 6px}
+    input {
+      width:100%;border:1px solid var(--line);border-radius:11px;
+      padding:12px 13px;background:#fbfdfb;color:var(--ink);outline:none;
+    }
+    input:focus {border-color:#80c99a;box-shadow:0 0 0 3px #e7f7eb}
+    .btn {
+      width:100%;border:0;border-radius:11px;padding:12px 14px;
+      background:var(--green);color:white;font-weight:750;margin-top:9px;
+      transition:background .15s,transform .15s;
+    }
+    .btn:hover {background:var(--green-dark)}
+    .btn:active {transform:translateY(1px)}
+    .btn.secondary {background:#edf7ef;color:var(--green-dark)}
+    .btn.secondary:hover {background:#dff1e4}
+    .btn:disabled {opacity:.5;cursor:not-allowed}
+    .room-id {
+      border:1px dashed #a8d8b5;background:#f3fbf5;border-radius:11px;
+      padding:11px;font-size:13px;overflow-wrap:anywhere;min-height:42px;
+      color:var(--green-dark);font-weight:750;
+    }
+    .hint {font-size:12px;line-height:1.6;color:var(--muted);margin:9px 0 0}
+    .chat {padding:0;overflow:hidden;min-height:590px;display:flex;flex-direction:column}
+    .chat-head {
+      padding:17px 19px;border-bottom:1px solid var(--line);
+      display:flex;align-items:center;justify-content:space-between;gap:10px;
+    }
+    .chat-title {font-weight:800}
+    .status {font-size:12px;color:var(--muted);display:flex;align-items:center;gap:7px}
+    .dot {width:8px;height:8px;border-radius:50%;background:#b9c5bd}
+    .dot.on {background:#36b96d;box-shadow:0 0 0 3px #e5f7eb}
+    .messages {
+      flex:1;min-height:380px;max-height:480px;overflow:auto;padding:18px;
+      background:linear-gradient(#fff,#fcfefc);
+    }
+    .welcome {
+      min-height:340px;display:flex;flex-direction:column;align-items:center;
+      justify-content:center;text-align:center;color:var(--muted);gap:8px;
+    }
+    .welcome .frog {font-size:45px}
+    .welcome strong {color:var(--ink)}
+    .msg {margin:0 0 14px;max-width:85%}
+    .msg.mine {margin-left:auto}
+    .msg-meta {font-size:11px;color:var(--muted);margin:0 4px 5px}
+    .bubble {
+      display:inline-block;padding:10px 13px;border-radius:14px;
+      background:#eff5f0;line-height:1.5;overflow-wrap:anywhere;white-space:pre-wrap;
+    }
+    .mine .bubble {background:#e2f6e8;border:1px solid #d2eedb}
+    .system {text-align:center;color:#8a9a90;font-size:11px;margin:13px 0}
+    .composer {border-top:1px solid var(--line);padding:14px;display:flex;gap:9px}
+    .composer input {flex:1;min-width:0}
+    .composer .btn {width:82px;margin:0}
+    .footnote {font-size:11px;color:var(--muted);line-height:1.6;margin:14px 3px}
+    @media(max-width:650px) {
+      body{padding:15px 10px}
+      .layout{grid-template-columns:1fr}
+      .side{grid-template-columns:1fr 1fr}
+      .side .profile{grid-column:1/-1}
+      .chat{min-height:520px}
+      .messages{min-height:310px}
+    }
+    @media(max-width:390px) {.side{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="logo" aria-hidden="true">🐸</div>
+    <div>
+      <h1>カエルチャット</h1>
+      <div class="subtitle">ルームIDでつながる、かんたんチャット</div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="side">
+      <section class="card profile">
+        <h2>あなたのプロフィール</h2>
+        <label for="username">表示名</label>
+        <input id="username" maxlength="20" value="かえるさん" placeholder="名前を入力">
+      </section>
+
+      <section class="card">
+        <h2>🌿 ルームを作る</h2>
+        <button class="btn" id="createBtn">新しいルームを作成</button>
+        <label>あなたのルームID</label>
+        <div class="room-id" id="roomId">まだルームはありません</div>
+        <button class="btn secondary" id="copyBtn" disabled>ルームIDをコピー</button>
+        <p class="hint">作成した人がホストです。友達にIDを共有してね。</p>
+      </section>
+
+      <section class="card">
+        <h2>🍃 ルームに参加</h2>
+        <label for="hostId">ルームID</label>
+        <input id="hostId" maxlength="100" placeholder="共有されたIDを入力">
+        <button class="btn" id="joinBtn">このルームに参加</button>
+        <p class="hint">ルームIDを知っている人だけが接続を試せます。</p>
+      </section>
+    </aside>
+
+    <section class="card chat">
+      <div class="chat-head">
+        <div class="chat-title">💬 みんなのトーク</div>
+        <div class="status"><span class="dot" id="statusDot"></span><span id="statusText">未接続</span></div>
+      </div>
+      <div class="messages" id="messages" aria-live="polite">
+        <div class="welcome" id="welcome">
+          <div class="frog">🐸</div>
+          <strong>チャットへようこそ！</strong>
+          <span>ルームを作成するか、招待されたIDで参加してください。</span>
+        </div>
+      </div>
+      <form class="composer" id="chatForm">
+        <input id="messageInput" maxlength="1000" placeholder="メッセージを入力..." disabled autocomplete="off">
+        <button class="btn" id="sendBtn" type="submit" disabled>送信</button>
+      </form>
+    </section>
+  </main>
+  <p class="footnote">
+    通信にはPeerJS / WebRTCを使用します。メッセージはホストを経由して参加者に配信されます。
+    ホストがページを閉じるとルームは終了します。公開シグナリングサーバーの利用状況やネットワーク環境によって接続できない場合があります。
+  </p>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  let peer = null;
+  let isHost = false;
+  let hostConnection = null;
+  const guests = new Map();
+  let connected = false;
+
+  function setStatus(text, online = false) {
+    $('statusText').textContent = text;
+    $('statusDot').classList.toggle('on', online);
+  }
+  function setReady(ready) {
+    connected = ready;
+    $('messageInput').disabled = !ready;
+    $('sendBtn').disabled = !ready;
+  }
+  function getName() {
+    return $('username').value.trim().slice(0,20) || 'かえるさん';
+  }
+  function showSystem(text) {
+    const el = document.createElement('div');
+    el.className = 'system';
+    el.textContent = text;
+    $('welcome')?.remove();
+    $('messages').appendChild(el);
+    scrollDown();
+  }
+  function showMessage(name, text, mine = false) {
+    $('welcome')?.remove();
+    const wrap = document.createElement('div');
+    wrap.className = 'msg' + (mine ? ' mine' : '');
+    const meta = document.createElement('div');
+    meta.className = 'msg-meta';
+    meta.textContent = name + ' · ' + new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'});
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    bubble.textContent = text;
+    wrap.append(meta,bubble);
+    $('messages').appendChild(wrap);
+    scrollDown();
+  }
+  function scrollDown() {
+    $('messages').scrollTop = $('messages').scrollHeight;
+  }
+  function broadcast(data, exceptId = null) {
+    for (const [id, conn] of guests) {
+      if (id !== exceptId && conn.open) {
+        try { conn.send(data); } catch (_) {}
+      }
+    }
+  }
+  function cleanPeer() {
+    if (peer) {
+      try { peer.destroy(); } catch (_) {}
+    }
+    peer = null;
+    hostConnection = null;
+    guests.clear();
+    setReady(false);
+  }
+  function handleHostGuest(conn) {
+    guests.set(conn.peer, conn);
+    conn.on('open', () => {
+      showSystem('参加者が入室しました');
+      broadcast({type:'system',text:'新しい参加者が入室しました'},conn.peer);
+    });
+    conn.on('data', data => {
+      if (!data || data.type !== 'chat') return;
+      const name = String(data.name || 'ゲスト').slice(0,20);
+      const text = String(data.text || '').slice(0,1000);
+      if (!text.trim()) return;
+      showMessage(name,text,false);
+      broadcast({type:'chat',name,text},conn.peer);
+    });
+    const remove = () => {
+      if (guests.delete(conn.peer)) {
+        showSystem('参加者が退出しました');
+        broadcast({type:'system',text:'参加者が退出しました'});
+      }
+    };
+    conn.on('close',remove);
+    conn.on('error',remove);
+  }
+
+  $('createBtn').addEventListener('click', () => {
+    if (peer) return;
+    $('createBtn').disabled = true;
+    $('joinBtn').disabled = true;
+    isHost = true;
+    setStatus('ルームを準備中…');
+    peer = new Peer({host:'0.peerjs.com',port:443,secure:true});
+    peer.on('open', id => {
+      $('roomId').textContent = id;
+      $('copyBtn').disabled = false;
+      setStatus('ホストとして待機中',true);
+      setReady(true);
+      showSystem('ルームを作成しました。IDを友達に共有しよう！');
+    });
+    peer.on('connection',handleHostGuest);
+    peer.on('error', err => {
+      showSystem('通信エラー：' + (err.type || 'unknown'));
+      setStatus('接続エラー');
+      $('createBtn').disabled = false;
+      $('joinBtn').disabled = false;
+      $('copyBtn').disabled = true;
+      cleanPeer();
+    });
+    peer.on('disconnected', () => setStatus('サーバーとの接続が切れました'));
+  });
+
+  $('joinBtn').addEventListener('click', () => {
+    if (peer) return;
+    const id = $('hostId').value.trim();
+    if (!id) { alert('ルームIDを入力してください'); return; }
+    if (id.length > 100) { alert('ルームIDを確認してください'); return; }
+    $('createBtn').disabled = true;
+    $('joinBtn').disabled = true;
+    setStatus('接続中…');
+    peer = new Peer({host:'0.peerjs.com',port:443,secure:true});
+    peer.on('open', () => {
+      hostConnection = peer.connect(id,{reliable:true});
+      const timeout = setTimeout(() => {
+        if (!connected) {
+          showSystem('接続できませんでした。ルームIDとホストの状態を確認してください。');
+          setStatus('接続できません');
+          cleanPeer();
+          $('createBtn').disabled = false;
+          $('joinBtn').disabled = false;
+        }
+      },15000);
+      hostConnection.on('open', () => {
+        clearTimeout(timeout);
+        setStatus('ルームに参加中',true);
+        setReady(true);
+        showSystem('ルームに接続しました！');
+      });
+      hostConnection.on('data', data => {
+        if (!data) return;
+        if (data.type === 'chat') showMessage(String(data.name || 'ゲスト'),String(data.text || ''),false);
+        if (data.type === 'system') showSystem(String(data.text || ''));
+      });
+      const disconnect = () => {
+        clearTimeout(timeout);
+        setReady(false);
+        setStatus('切断されました');
+        showSystem('ホストとの接続が切れました');
+        $('createBtn').disabled = false;
+        $('joinBtn').disabled = false;
+        cleanPeer();
+      };
+      hostConnection.on('close',disconnect);
+      hostConnection.on('error',disconnect);
+    });
+    peer.on('error', err => {
+      showSystem('接続エラー：' + (err.type || 'unknown'));
+      setStatus('接続できません');
+      cleanPeer();
+      $('createBtn').disabled = false;
+      $('joinBtn').disabled = false;
+    });
+  });
+
+  $('chatForm').addEventListener('submit', event => {
+    event.preventDefault();
+    const text = $('messageInput').value.trim();
+    if (!text || !connected) return;
+    const data = {type:'chat',name:getName(),text:text.slice(0,1000)};
+    showMessage(data.name,data.text,true);
+    if (isHost) {
+      broadcast(data);
+    } else if (hostConnection && hostConnection.open) {
+      hostConnection.send(data);
+    }
+    $('messageInput').value = '';
+    $('messageInput').focus();
+  });
+
+  $('copyBtn').addEventListener('click', async () => {
+    const id = $('roomId').textContent;
+    try {
+      await navigator.clipboard.writeText(id);
+      $('copyBtn').textContent = 'コピーしました！';
+      setTimeout(() => $('copyBtn').textContent = 'ルームIDをコピー',1600);
+    } catch (_) {
+      alert('コピーできませんでした。IDを選択してコピーしてください。');
+    }
+  });
+
+  window.addEventListener('beforeunload', () => {
+    if (peer) peer.destroy();
+  });
+})();
+</script>
+</body>
+</html>
